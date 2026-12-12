@@ -52,7 +52,7 @@ final class ProgramacionAcademicaController extends Controller
 
         return new ProgramacionAcademicaResource(
             $programacionAcademica
-                ->load(['curso', 'aula', 'docentes', 'estadosMembresiaPermitidos', 'horarios'])
+                ->load(['curso', 'aula', 'docentes.usuario', 'estadosMembresiaPermitidos', 'horarios'])
                 ->loadCount([
                     'matriculas as matriculas_count' => fn ($query) => $query->where('estado', 'activa'),
                 ])
