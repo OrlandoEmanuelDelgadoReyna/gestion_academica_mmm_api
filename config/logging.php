@@ -21,6 +21,12 @@ return [
     'default' => env('LOG_CHANNEL', 'stack'),
 
     /*
+    | API access lines. stderr is captured by Railway Deploy Logs.
+    | Tests set LOG_API_CHANNEL=null so the suite stays quiet.
+    */
+    'api_channel' => env('LOG_API_CHANNEL', 'stderr'),
+
+    /*
     |--------------------------------------------------------------------------
     | Deprecations Log Channel
     |--------------------------------------------------------------------------

@@ -16,15 +16,10 @@ final class ExamenFinalResource extends JsonResource
     public function toArray(Request $request): array
     {
         $minima = $this->nota_minima_aprobatoria !== null ? (float) $this->nota_minima_aprobatoria : null;
+        $notaPropia = $this->notaDelSolicitante($request);
         $miNota = $this->when(
             $this->relationLoaded('notas') && $request->user()?->miembro_id,
-            function () use ($request, $minima) {
-                $nota = $this->notas->first(function (NotaExamenFinal $nota) use ($request) {
-                    return (int) $nota->matricula?->miembro_id === (int) $request->user()->miembro_id;
-                });
-
-                return $nota === null ? null : $this->resultadoPayload($nota, $minima);
-            },
+            fn () => $notaPropia === null ? null : $this->resultadoPayload($notaPropia, $minima),
         );
 
         return [
@@ -43,6 +38,8 @@ final class ExamenFinalResource extends JsonResource
             'recuperacion_at' => $this->recuperacion_at?->toIso8601String(),
             'recuperacion_generada_at' => $this->recuperacion_generada_at?->toIso8601String(),
             'tiene_recuperacion' => $this->tieneRecuperacionGenerada(),
+            'puede_ver_recuperacion' => $this->resource instanceof ExamenFinal
+                && $this->resource->alumnoDebeVerRecuperacion($notaPropia),
             'tiene_preguntas' => $this->when(
                 $this->relationLoaded('preguntas') || isset($this->preguntas_activas_count),
                 function () {
@@ -79,6 +76,19 @@ final class ExamenFinalResource extends JsonResource
                 },
             ),
         ];
+    }
+
+    private function notaDelSolicitante(Request $request): ?NotaExamenFinal
+    {
+        if (! $this->relationLoaded('notas') || ! $request->user()?->miembro_id) {
+            return null;
+        }
+
+        $miembroId = (int) $request->user()->miembro_id;
+
+        return $this->notas->first(
+            fn (NotaExamenFinal $nota) => (int) $nota->matricula?->miembro_id === $miembroId,
+        );
     }
 
     /** @return array<string, mixed> */

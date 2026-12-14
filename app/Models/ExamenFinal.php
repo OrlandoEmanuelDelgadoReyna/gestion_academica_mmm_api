@@ -71,6 +71,28 @@ class ExamenFinal extends Model
         return (float) $nota->nota < (float) $this->nota_minima_aprobatoria;
     }
 
+    /**
+     * Whether this student should see the recovery exam.
+     * Requires a generated recovery and a failing grade for this enrollment.
+     * A missing grade stays pending and is not treated as a failure.
+     */
+    public function alumnoDebeVerRecuperacion(?NotaExamenFinal $nota): bool
+    {
+        if (! $this->tieneRecuperacionGenerada()) {
+            return false;
+        }
+
+        if ($nota === null || $nota->nota === null) {
+            return false;
+        }
+
+        $minima = $this->nota_minima_aprobatoria !== null
+            ? (float) $this->nota_minima_aprobatoria
+            : null;
+
+        return $nota->resultado($minima) === 'desaprobado';
+    }
+
     public function programacionAcademica(): BelongsTo
     {
         return $this->belongsTo(ProgramacionAcademica::class);

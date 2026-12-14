@@ -4,6 +4,7 @@ use App\Exceptions\AsistenciaQrException;
 use App\Exceptions\MatriculaHorarioConflictException;
 use App\Exceptions\ObjectStorageException;
 use App\Http\Middleware\EnsureUserIsActive;
+use App\Http\Middleware\LogApiRequest;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
@@ -29,6 +30,7 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias(['usuario.activo' => EnsureUserIsActive::class]);
+        $middleware->prependToGroup('api', LogApiRequest::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(function (AuthorizationException $exception, Request $request) {

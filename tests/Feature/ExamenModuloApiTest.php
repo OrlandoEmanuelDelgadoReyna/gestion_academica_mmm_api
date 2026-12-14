@@ -371,6 +371,45 @@ final class ExamenModuloApiTest extends TestCase
         ])->assertForbidden();
     }
 
+    public function test_recuperacion_visibility_is_individual_per_alumno(): void
+    {
+        $admin = $this->actingAsAdmin();
+        $ctx = $this->makeContext($admin, alumnoUsername: 'alumno.ex.18', codigo: 'EX-REC-VIS');
+        $con14 = $this->createAlumnoUser('alumno.ex.14');
+        $con13 = $this->createAlumnoUser('alumno.ex.13');
+        $con8 = $this->createAlumnoUser('alumno.ex.08');
+        $sinNota = $this->createAlumnoUser('alumno.ex.sin');
+        $matricula14 = $this->enrollAlumno($con14, $ctx['programacion']);
+        $matricula13 = $this->enrollAlumno($con13, $ctx['programacion']);
+        $matricula8 = $this->enrollAlumno($con8, $ctx['programacion']);
+        $this->enrollAlumno($sinNota, $ctx['programacion']);
+
+        Sanctum::actingAs($admin);
+        $examenId = $ctx['examen']->id;
+        $this->putJson("/api/v1/examenes-finales/{$examenId}/notas/{$ctx['matricula']->id}", ['nota' => 18])->assertOk();
+        $this->putJson("/api/v1/examenes-finales/{$examenId}/notas/{$matricula14->id}", ['nota' => 14])->assertOk();
+        $this->putJson("/api/v1/examenes-finales/{$examenId}/notas/{$matricula13->id}", ['nota' => 13])->assertOk();
+        $this->putJson("/api/v1/examenes-finales/{$examenId}/notas/{$matricula8->id}", ['nota' => 8])->assertOk();
+        $this->postJson("/api/v1/examenes-finales/{$examenId}/generar-recuperacion", [
+            'titulo' => 'Recuperación presencial',
+            'descripcion' => 'Solo desaprobados',
+            'fecha' => '2026-09-22 10:00:00',
+        ])->assertSuccessful()
+            ->assertJsonPath('data.tiene_recuperacion', true);
+
+        $this->assertVistaRecuperacion($ctx['alumno'], $examenId, 'aprobado', false);
+        $this->assertVistaRecuperacion($con14, $examenId, 'aprobado', false);
+        $this->assertVistaRecuperacion($con13, $examenId, 'desaprobado', true);
+        $this->assertVistaRecuperacion($con8, $examenId, 'desaprobado', true);
+        $this->assertVistaRecuperacion($sinNota, $examenId, null, false);
+
+        Sanctum::actingAs($admin);
+        $this->getJson("/api/v1/examenes-finales/{$examenId}")
+            ->assertOk()
+            ->assertJsonPath('data.tiene_recuperacion', true)
+            ->assertJsonPath('data.puede_ver_recuperacion', false);
+    }
+
     public function test_approved_result_when_nota_meets_minima(): void
     {
         $admin = $this->actingAsAdmin();
@@ -901,6 +940,38 @@ final class ExamenModuloApiTest extends TestCase
             'opcion_correcta' => $opcionCorrecta,
             'opcion_incorrecta' => $opcionIncorrecta,
         ];
+    }
+
+    private function assertVistaRecuperacion(
+        Usuario $alumno,
+        int $examenId,
+        ?string $resultado,
+        bool $puedeVer,
+    ): void {
+        Sanctum::actingAs($alumno);
+        $show = $this->getJson("/api/v1/examenes-finales/{$examenId}")
+            ->assertOk()
+            ->assertJsonPath('data.tiene_recuperacion', true)
+            ->assertJsonPath('data.puede_ver_recuperacion', $puedeVer);
+
+        if ($resultado === null) {
+            $show->assertJsonPath('data.mi_resultado', null);
+        } else {
+            $show->assertJsonPath('data.mi_resultado.resultado', $resultado);
+        }
+
+        $programacionId = (int) $show->json('data.programacion_academica_id');
+        $list = $this->getJson('/api/v1/examenes-finales?programacion_academica_id='.$programacionId)
+            ->assertOk();
+        $row = collect($list->json('data'))->firstWhere('id', $examenId);
+        $this->assertIsArray($row);
+        $this->assertTrue($row['tiene_recuperacion']);
+        $this->assertSame($puedeVer, $row['puede_ver_recuperacion']);
+        if ($resultado === null) {
+            $this->assertNull($row['mi_resultado']);
+        } else {
+            $this->assertSame($resultado, $row['mi_resultado']['resultado']);
+        }
     }
 
     private function grade(array $ctx, int|float $nota): void
